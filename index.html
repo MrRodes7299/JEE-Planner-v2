@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
+  <meta name="theme-color" content="#F0F4FF"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+  <meta name="apple-mobile-web-app-title" content="JEE Planner"/>
+  <title>JEE Planner</title>
+  <link rel="manifest" href="/JEE-Planner/manifest.json"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+    html,body,#root{height:100%;width:100%;}
+    body{background:#F0F4FF;font-family:'Nunito',sans-serif;color:#1E293B;overscroll-behavior:none;}
+    ::-webkit-scrollbar{width:4px;}::-webkit-scrollbar-track{background:transparent;}::-webkit-scrollbar-thumb{background:#CBD5E1;border-radius:4px;}
+    input,button,select,textarea{font-family:'Nunito',sans-serif;}
+    input[type="date"],input[type="range"]{color-scheme:light;}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
+    @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.5;}}
+    @keyframes spin{to{transform:rotate(360deg);}}
+    @keyframes pop{0%{transform:scale(0.75);opacity:0;}70%{transform:scale(1.05);}100%{transform:scale(1);opacity:1;}}
+    @keyframes breathe{0%,100%{transform:scale(1);opacity:0.12;}50%{transform:scale(1.18);opacity:0.22;}}
+    @keyframes confetti{0%{transform:translateY(0) rotate(0deg);opacity:1;}100%{transform:translateY(100vh) rotate(720deg);opacity:0;}}
+    @keyframes slideUp{from{transform:translateY(100%);opacity:0;}to{transform:translateY(0);opacity:1;}}
+    .fade-up{animation:fadeUp 0.35s ease forwards;}
+    .pulse{animation:pulse 2s infinite;}
+    .pop{animation:pop 0.4s cubic-bezier(.4,0,.2,1) forwards;}
+    .spin{animation:spin 0.8s linear infinite;}
+    .slide-up{animation:slideUp 0.3s cubic-bezier(.4,0,.2,1) forwards;}
+    .confetti-piece{position:fixed;width:9px;height:9px;border-radius:2px;animation:confetti 3.5s ease-in forwards;pointer-events:none;z-index:9999;}
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="module">
+  import{initializeApp}from"https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+  import{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+  import{getFirestore,doc,getDoc,setDoc,onSnapshot}from"https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+  const cfg={apiKey:"AIzaSyBfJPLmQY38X86e4rwR1BiqUFnEt_BV8w0",authDomain:"jee-planner-d69a5.firebaseapp.com",projectId:"jee-planner-d69a5",storageBucket:"jee-planner-d69a5.firebasestorage.app",messagingSenderId:"111602958372",appId:"1:111602958372:web:ecb8db737e14595624d8b1"};
+  const app=initializeApp(cfg);const auth=getAuth(app);const db=getFirestore(app);const prov=new GoogleAuthProvider();
+  window._fb={
+    signIn:()=>signInWithPopup(auth,prov),
+    signOut:()=>signOut(auth),
+    onAuth:cb=>onAuthStateChanged(auth,cb),
+    save:async(uid,data)=>await setDoc(doc(db,"users",uid),data,{merge:true}),
+    load:async uid=>{const s=await getDoc(doc(db,"users",uid));return s.exists()?s.data():null;},
+    listen:(uid,cb)=>onSnapshot(doc(db,"users",uid),s=>{if(s.exists())cb(s.data());}),
+  };
+  window._fbReady=true;window.dispatchEvent(new Event("fbReady"));
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+
+<script type="text/babel">
+const{useState,useEffect,useRef,useCallback,useMemo}=React;
+
+// ── THEME ─────────────────────────────────────────────────────────────────────
+const T={
+  bg:"#F0F4FF",
+  surface:"#F8FAFC",
+  card:"#FFFFFF",
+  cardBorder:"rgba(59,130,246,0.1)",
+  text:"#1E293B",
+  textSoft:"#475569",
+  muted:"#94A3B8",
+  accent:"#3B82F6",
+  green:"#10B981",
+  orange:"#F59E0B",
+  red:"#EF4444",
+  shadow:"0 2px 16px rgba(59,130,246,0.08)",
+  shadowMd:"0 4px 24px rgba(59,130,246,0.12)",
+};
+
+// ── SESSION TYPES ─────────────────────────────────────────────────────────────
+const SESSIONS={
+  R:{label:"Revision",short:"Rev",color:"#3B82F6",bg:"#EFF6FF",icon:"📖"},
+  P:{label:"Practice",short:"Prac",color:"#10B981",bg:"#ECFDF5",icon:"✏️"},
+  Q:{label:"PYQ",short:"PYQ",color:"#F59E0B",bg:"#FFFBEB",icon:"📝"},
+};
+
+// ── DATA ──────────────────────────────────────────────────────────────────────
+const MATHS=["Basics of Mathematics","Set Theory","Logarithms","Quadratic Equations & Expressions","Sequence & Series","Trigonometrical Ratios & Identities","Trigonometrical Equations","Triangle Trigonometry","Determinants","Matrices","Binomial Theorem","Permutations & Combinations","Probability","Straight Line","Pair of Lines","Circle","Parabola","Hyperbola & Ellipse","Complex Numbers","Functions & Graphs","Inverse Trigonometry Functions","Limits","Continuity & Differentiability","Derivatives","Application of Derivatives","Indefinite Integrations","Definite Integration","Area under the Curve","Differential Equation & Applications","Vectors","3-D Geometry","Statistics"].map((n,i)=>({id:`M${String(i+1).padStart(2,'0')}`,name:n,subj:"maths"}));
+const PHYSICS=["Basics of Physics","Straight Line Motion","Projectile Motion","Relative Motion","Force Dynamics","Work Power Energy","Mechanics of Circular Motion","Theory of Collisions","Rotational Mechanics","Gravitation","Simple Harmonic Motion","Mechanical Properties of Solids & Liquids","Fluid Mechanics","Thermometry, Calorimetry & Thermal Expansion","Kinetic Theory of Gases & Thermodynamics","Electrostatics","Theory of Capacitors","Current Electricity","Magnetostatics","Electromagnetic Induction","D.C. Circuits","A.C. Circuits","Geometric Optics","Wave Mechanics","Interference, Diffraction, Polarisation","Heat Transfer","Modern Physics"].map((n,i)=>({id:`P${String(i+1).padStart(2,'0')}`,name:n,subj:"physics"}));
+const CHEM_PHY=["General Chemistry","Stoichiometry","Gas Laws","Chemical Kinetics","Chemical Equilibrium","Ionic Equilibrium","Redox Concepts & Redox Titrations","Thermochemistry & Thermodynamics-1","Thermochemistry & Thermodynamics-2","Electrochemistry","Solutions","Solid State","Surface Chemistry"].map((n,i)=>({id:`CP${String(i+1).padStart(2,'0')}`,name:n,subj:"chemistry"}));
+const CHEM_ORG=["Classification & IUPAC Nomenclature","Structure & Isomerism","Structure & Reactivity","Reaction Mechanisms","Aromatic Compounds","Reactions & Reagents","Hydrocarbons – 1","Hydrocarbons – 2","Halogen Derivatives","Organic Hydroxy Compounds","Ethers & Epoxides","Aldehyde & Ketones","Carboxylic Acids & its Derivatives","Nitrogen containing Compounds","Biomolecules","Polymers"].map((n,i)=>({id:`CO${String(i+1).padStart(2,'0')}`,name:n,subj:"chemistry"}));
+const CHEM_INO=["S-Block Elements","P-Block Elements","Coordination Compounds","D & F Block Elements","Chemical Bonding – 2","Extractive Metallurgy","Inorganic Qualitative Analysis"].map((n,i)=>({id:`CI${String(i+1).padStart(2,'0')}`,name:n,subj:"chemistry"}));
+const ALL_MAP={};[...MATHS,...PHYSICS,...CHEM_PHY,...CHEM_ORG,...CHEM_INO].forEach(c=>{ALL_MAP[c.id]=c;});
+const COL={maths:"#3B82F6",physics:"#10B981",chemistry:"#F59E0B"};
+const COL_BG={maths:"#EFF6FF",physics:"#ECFDF5",chemistry:"#FFFBEB"};
+const SUBJ_ICON={maths:"∑",physics:"⚡",chemistry:"⚗"};
+
+// ── XP ────────────────────────────────────────────────────────────────────────
+const XP_RATES={TASK_ONTIME:10,TASK_LATE:3,PLAN_COMPLETE:100,POMO:15};
+function computeXP(plans,progress,pomoCount=0){
+  let xp=0;
+  plans.forEach(plan=>{
+    const expired=plan.endDate<TODAY;
+    const allIds=[...new Set(Object.values(plan.schedule||{}).flat().map(t=>t.topicId||t).filter(Boolean))];
+    const doneKeys=new Set(Object.values(progress[plan.id]||{}).flatMap(d=>Object.keys(d).filter(k=>d[k])));
+    doneKeys.forEach(k=>{
+      const tid=k.split('_')[0];
+      if(allIds.includes(tid))xp+=expired?XP_RATES.TASK_LATE:XP_RATES.TASK_ONTIME;
+    });
+    if(!expired&&allIds.length>0){
+      const allKeys=Object.values(plan.schedule||{}).flat().map(t=>typeof t==="string"?t:`${t.topicId}_${t.session}`);
+      if(allKeys.every(k=>doneKeys.has(k)))xp+=XP_RATES.PLAN_COMPLETE;
+    }
+  });
+  xp+=Math.max(0,pomoCount)*XP_RATES.POMO;
+  return Math.max(0,xp);
+}
+const LEVELS=[{min:0,max:99,name:"Beginner",icon:"🌱"},{min:100,max:299,name:"Learner",icon:"📖"},{min:300,max:699,name:"Scholar",icon:"🎯"},{min:700,max:1499,name:"Expert",icon:"⚡"},{min:1500,max:2999,name:"Master",icon:"🔥"},{min:3000,max:Infinity,name:"JEE Warrior",icon:"🏆"}];
+const getLevel=xp=>LEVELS.find(l=>xp>=l.min&&xp<=l.max)||LEVELS[0];
+
+// ── BADGES ────────────────────────────────────────────────────────────────────
+const BADGE_DEFS=[
+  {id:"first_task",icon:"🌟",name:"First Step",desc:"Complete your first task"},
+  {id:"streak3",icon:"🔥",name:"On Fire",desc:"3 day streak"},
+  {id:"streak7",icon:"💎",name:"Week Warrior",desc:"7 day streak"},
+  {id:"streak14",icon:"👑",name:"Fortnight King",desc:"14 day streak"},
+  {id:"first_plan",icon:"🏅",name:"Finisher",desc:"Complete your first plan"},
+  {id:"pomo5",icon:"⏱️",name:"Focused",desc:"5 Pomodoro sessions"},
+  {id:"pomo25",icon:"🧠",name:"Deep Worker",desc:"25 Pomodoro sessions"},
+  {id:"xp100",icon:"💯",name:"Centurion",desc:"Reach 100 XP"},
+  {id:"xp500",icon:"⚡",name:"Elite",desc:"Reach 500 XP"},
+  {id:"xp1500",icon:"🔥",name:"Master Scholar",desc:"Reach 1500 XP"},
+];
+function computeBadges({xp,streak,earnedBadges=[],pomoCount=0,plans=[],progress={}}){
+  const nb=[...earnedBadges];
+  const add=id=>{if(!nb.includes(id))nb.push(id);};
+  const totalDone=plans.flatMap(p=>Object.values(progress[p.id]||{}).flatMap(d=>Object.values(d).filter(Boolean))).length;
+  if(totalDone>=1)add("first_task");
+  if(streak>=3)add("streak3");if(streak>=7)add("streak7");if(streak>=14)add("streak14");
+  if(xp>=100)add("xp100");if(xp>=500)add("xp500");if(xp>=1500)add("xp1500");
+  if(pomoCount>=5)add("pomo5");if(pomoCount>=25)add("pomo25");
+  plans.forEach(p=>{
+    const allKeys=Object.values(p.schedule||{}).flat().map(t=>typeof t==="string"?t:`${t.topicId}_${t.session}`);
+    const doneKeys=new Set(Object.values(progress[p.id]||{}).flatMap(d=>Object.keys(d).filter(k=>d[k])));
+    if(allKeys.length>0&&allKeys.every(k=>doneKeys.has(k)))add("first_plan");
+  });
+  return nb;
+}
+
+// ── UTILS ─────────────────────────────────────────────────────────────────────
+const addDays=(ds,n)=>{const[y,m,d]=ds.split('-').map(Number);const dt=new Date(y,m-1,d+n);return`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;};
+const fmtDate=(ds,opts={})=>{const[y,m,d]=ds.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',...opts});};
+const fmtLong=ds=>{const[y,m,d]=ds.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});};
+const TODAY=(()=>{const n=new Date();return`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;})();
+const LS={get:k=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch{return null;}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+
+function getPlanStatus(plan,progress){
+  const allKeys=Object.values(plan.schedule||{}).flat().map(t=>typeof t==="string"?t:`${t.topicId}_${t.session}`);
+  const doneKeys=new Set(Object.values(progress[plan.id]||{}).flatMap(d=>Object.keys(d).filter(k=>d[k])));
+  if(allKeys.length>0&&allKeys.every(k=>doneKeys.has(k)))return"completed";
+  if(plan.endDate<TODAY)return"expired";
+  if(plan.startDate>TODAY)return"upcoming";
+  return"active";
+}
+
+// ── SMART SCHEDULE ────────────────────────────────────────────────────────────
+// topicSelections: [{id, name, subj, sessions: ['R','P','Q']}]
+// Returns: {date: [{topicId, session}]}
+function buildSmartSchedule(topicSelections,start,end){
+  if(!topicSelections||!topicSelections.length)return{};
+  const days=[];let ds=start;
+  while(ds<=end){days.push(ds);ds=addDays(ds,1);}
+  const totalDays=days.length;
+
+  // Expand sessions — default to R,P,Q if none selected
+  const expanded=[];
+  topicSelections.forEach(topic=>{
+    const sessions=topic.sessions&&topic.sessions.length>0?topic.sessions:['R','P','Q'];
+    sessions.forEach((session,idx)=>expanded.push({...topic,session,sessionIdx:idx,totalSessions:sessions.length}));
+  });
+
+  // Group by session round for spaced repetition
+  const maxRound=Math.max(...expanded.map(t=>t.sessionIdx));
+  const rounds=[];
+  for(let r=0;r<=maxRound;r++){
+    rounds.push(expanded.filter(t=>t.sessionIdx===r));
+  }
+
+  const schedule={};
+  days.forEach(d=>{schedule[d]=[];});
+
+  rounds.forEach((roundTasks,roundIdx)=>{
+    if(!roundTasks.length)return;
+    // Each round occupies a segment of the date range
+    const segStart=Math.floor((roundIdx/(maxRound+1))*totalDays);
+    const segEnd=Math.floor(((roundIdx+1)/(maxRound+1))*totalDays)-1;
+    const availDays=Math.max(1,segEnd-segStart+1);
+
+    // Interleave by subject within this round
+    const bySubj={};
+    roundTasks.forEach(t=>{if(!bySubj[t.subj])bySubj[t.subj]=[];bySubj[t.subj].push(t);});
+    const sk=Object.keys(bySubj);
+    const interleaved=[];
+    let si=0,safety=0;
+    while(interleaved.length<roundTasks.length&&safety<roundTasks.length*4){
+      safety++;
+      const s=sk[si%sk.length];
+      if(bySubj[s]&&bySubj[s].length>0)interleaved.push(bySubj[s].shift());
+      si++;
+    }
+
+    // Max tasks per day = ceil(topics / days) but at least 1
+    const maxPerDay=Math.max(1,Math.ceil(interleaved.length/availDays));
+    interleaved.forEach((task,idx)=>{
+      const dayOffset=Math.floor(idx/maxPerDay);
+      const dayIdx=Math.min(segStart+dayOffset,totalDays-1);
+      schedule[days[dayIdx]].push({topicId:task.id,session:task.session});
+    });
+  });
+
+  return schedule;
+}
+
+function spawnConfetti(){
+  const colors=["#3B82F6","#10B981","#F59E0B","#EF4444","#8B5CF6"];
+  for(let i=0;i<60;i++){const el=document.createElement("div");el.className="confetti-piece";el.style.cssText=`left:${Math.random()*100}vw;top:-10px;background:${colors[i%colors.length]};animation-delay:${Math.random()*1.5}s;`;document.body.appendChild(el);setTimeout(()=>el.remove(),5000);}
+}
+
+function beep(freq=880,dur=0.3){
+  try{const ctx=new(window.AudioContext||window.webkitAudioContext)();const o=ctx.createOscillator();const g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=freq;g.gain.setValueAtTime(0.3,ctx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+dur);o.start();o.stop(ctx.currentTime+dur);}catch(e){}
+}
+
+// ── COMPONENTS ────────────────────────────────────────────────────────────────
+function Card({children,style={},onClick=null,shadow=true}){
+  return <div onClick={onClick} style={{background:T.card,border:`1.5px solid ${T.cardBorder}`,borderRadius:20,boxShadow:shadow?T.shadow:"none",...style,cursor:onClick?"pointer":style.cursor||"default"}}>{children}</div>;
+}
+function Bar({pct,color=T.accent,h=7,bg="rgba(0,0,0,0.06)"}){
+  return <div style={{background:bg,borderRadius:99,height:h,overflow:"hidden"}}><div style={{width:`${Math.min(100,Math.max(0,pct))}%`,height:"100%",background:color,borderRadius:99,transition:"width 0.5s cubic-bezier(.4,0,.2,1)"}}/></div>;
+}
+function Chip({label,color,bg,onClick,selected}){
+  return <button onClick={onClick} style={{padding:"5px 13px",borderRadius:99,border:`1.5px solid ${selected?color:"#E2E8F0"}`,background:selected?bg:"white",color:selected?color:T.muted,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"'Nunito',sans-serif",transition:"all 0.15s"}}>{label}</button>;
+}
+function STag({status}){
+  const m={active:{c:T.accent,bg:"#EFF6FF",l:"Active"},completed:{c:T.green,bg:"#ECFDF5",l:"Done"},expired:{c:T.red,bg:"#FEF2F2",l:"Expired"},upcoming:{c:T.orange,bg:"#FFFBEB",l:"Upcoming"}};
+  const s=m[status]||m.active;
+  return <span style={{fontSize:10,fontWeight:700,background:s.bg,color:s.c,borderRadius:20,padding:"3px 10px"}}>{s.l}</span>;
+}
+function SessionBadge({session}){
+  const s=SESSIONS[session]||SESSIONS.R;
+  return <span style={{fontSize:10,fontWeight:700,background:s.bg,color:s.color,borderRadius:8,padding:"3px 9px"}}>{s.icon} {s.short}</span>;
+}
+
+// ── SESSION PICKER (per topic) ────────────────────────────────────────────────
+function SessionPicker({sessions,onChange}){
+  const toggle=s=>onChange(sessions.includes(s)?sessions.filter(x=>x!==s):[...sessions,s]);
+  return(
+    <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+      {Object.entries(SESSIONS).map(([k,v])=>(
+        <button key={k} onClick={()=>toggle(k)} style={{padding:"5px 12px",borderRadius:99,border:`1.5px solid ${sessions.includes(k)?v.color:"#E2E8F0"}`,background:sessions.includes(k)?v.bg:"white",color:sessions.includes(k)?v.color:T.muted,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"'Nunito',sans-serif",transition:"all 0.15s",display:"flex",alignItems:"center",gap:4}}>
+          <span>{v.icon}</span>{v.short}
+        </button>
+      ))}
+      <span style={{fontSize:10,color:T.muted,display:"flex",alignItems:"center",marginLeft:2}}>{sessions.length===0?"(auto: all 3)":""}</span>
+    </div>
+  );
+}
+
+// ── TOPIC SECTION PICKER ──────────────────────────────────────────────────────
+function SubjectPicker({label,color,bg,chapters,topicSessions,setTopicSessions}){
+  const[open,setOpen]=useState(false);
+  const ids=chapters.map(c=>c.id);
+  const selectedIds=ids.filter(id=>topicSessions[id]);
+  const cnt=selectedIds.length;
+  const allSel=ids.every(id=>topicSessions[id]);
+
+  const toggleTopic=id=>{
+    const n={...topicSessions};
+    if(n[id])delete n[id];
+    else n[id]=[];
+    setTopicSessions(n);
+  };
+  const toggleAll=()=>{
+    const n={...topicSessions};
+    if(allSel)ids.forEach(id=>delete n[id]);
+    else ids.forEach(id=>{if(!n[id])n[id]=[];});
+    setTopicSessions(n);
+  };
+  const setSession=(id,sessions)=>{
+    setTopicSessions({...topicSessions,[id]:sessions});
+  };
+
+  return(
+    <div style={{marginBottom:10,borderRadius:16,overflow:"hidden",border:`1.5px solid ${open?color+"60":"#E2E8F0"}`,background:"white",transition:"border-color 0.2s"}}>
+      <div onClick={()=>setOpen(!open)} style={{padding:"13px 16px",display:"flex",alignItems:"center",cursor:"pointer",userSelect:"none",gap:10}}>
+        <div style={{width:10,height:10,borderRadius:"50%",background:color,flexShrink:0}}/>
+        <span style={{fontWeight:700,flex:1,fontSize:14,color:T.text}}>{label}</span>
+        {cnt>0&&<span style={{fontSize:11,fontWeight:700,background:bg,color,borderRadius:20,padding:"3px 10px"}}>{cnt} topics</span>}
+        <span style={{color:T.muted,fontSize:11,transform:open?"rotate(180deg)":"none",transition:"transform 0.2s",display:"inline-block"}}>▼</span>
+      </div>
+      {open&&<div style={{borderTop:"1.5px solid #F1F5F9"}}>
+        <div onClick={toggleAll} style={{padding:"9px 16px",fontSize:12,color,fontWeight:700,cursor:"pointer",background:bg+"80",display:"flex",alignItems:"center",gap:8,userSelect:"none"}}>
+          <div style={{width:16,height:16,borderRadius:4,border:`2px solid ${allSel?color:"#CBD5E1"}`,background:allSel?color:"white",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,color:"white",fontSize:9,fontWeight:900}}>{allSel&&"✓"}</div>
+          {allSel?"Deselect All":"Select All"}
+        </div>
+        <div style={{maxHeight:280,overflowY:"auto"}}>
+          {chapters.map(ch=>{
+            const sel=!!topicSessions[ch.id];
+            const sessions=topicSessions[ch.id]||[];
+            return(
+              <div key={ch.id} style={{borderBottom:"1px solid #F8FAFC",padding:"10px 16px",background:sel?bg+"40":"white"}}>
+                <div style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer",userSelect:"none"}} onClick={()=>toggleTopic(ch.id)}>
+                  <div style={{width:18,height:18,borderRadius:5,border:`2px solid ${sel?color:"#CBD5E1"}`,background:sel?color:"white",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,color:"white",fontSize:10,fontWeight:900,transition:"all 0.15s"}}>{sel&&"✓"}</div>
+                  <span style={{fontSize:13,fontWeight:sel?700:500,color:sel?T.text:T.textSoft,flex:1}}>{ch.name}</span>
+                </div>
+                {sel&&(
+                  <div style={{marginTop:8,paddingLeft:28}}>
+                    <div style={{fontSize:11,color:T.muted,marginBottom:5}}>Select sessions (empty = all 3):</div>
+                    <SessionPicker sessions={sessions} onChange={s=>setSession(ch.id,s)}/>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>}
+    </div>
+  );
+}
+
+// ── ONBOARDING ────────────────────────────────────────────────────────────────
+function OnboardingScreen({user,onComplete}){
+  const[step,setStep]=useState(0);
+  const[jeeYear,setJeeYear]=useState("2027");
+  const[hardSubjects,setHardSubjects]=useState([]);
+  const[studyHours,setStudyHours]=useState(4);
+  const[displayName,setDisplayName]=useState(user?.displayName?.split(' ')[0]||"");
+
+  const subjs=[{k:"maths",label:"Mathematics",icon:"∑",color:COL.maths},{k:"physics",label:"Physics",icon:"⚡",color:COL.physics},{k:"chemistry",label:"Chemistry",icon:"⚗",color:COL.chemistry}];
+  const toggleSubj=k=>setHardSubjects(p=>p.includes(k)?p.filter(x=>x!==k):[...p,k]);
+
+  const finish=()=>onComplete({jeeYear,hardSubjects,studyHours,displayName:displayName||user?.displayName?.split(' ')[0]||"Scholar"});
+
+  const steps=[
+    // Step 0 — Welcome
+    <div key={0} className="fade-up" style={{textAlign:"center"}}>
+      <div style={{fontSize:64,marginBottom:16}}>🎯</div>
+      <div style={{fontWeight:900,fontSize:28,color:T.text,marginBottom:8,lineHeight:1.2}}>Welcome to<br/>JEE Planner</div>
+      <div style={{fontSize:15,color:T.textSoft,lineHeight:1.7,marginBottom:32}}>Your personal study planner with smart timetables, focus mode and progress tracking.</div>
+      <div style={{marginBottom:16}}>
+        <div style={{fontSize:12,color:T.muted,marginBottom:6,fontWeight:600,textAlign:"left"}}>What should we call you?</div>
+        <input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Your first name" style={{width:"100%",padding:"13px 16px",borderRadius:12,border:"1.5px solid #E2E8F0",fontSize:15,outline:"none",fontFamily:"'Nunito',sans-serif",color:T.text}}/>
+      </div>
+      <button onClick={()=>setStep(1)} style={btnStyle}>Let's Start →</button>
+    </div>,
+
+    // Step 1 — JEE Year + Hours
+    <div key={1} className="fade-up">
+      <div style={{fontWeight:800,fontSize:22,color:T.text,marginBottom:4}}>Your JEE Goal</div>
+      <div style={{fontSize:14,color:T.muted,marginBottom:24}}>Tell us about your preparation.</div>
+      <div style={{marginBottom:20}}>
+        <div style={{fontSize:12,color:T.muted,marginBottom:10,fontWeight:700,letterSpacing:0.5}}>JEE YEAR</div>
+        <div style={{display:"flex",gap:10}}>
+          {["2025","2026","2027","2028"].map(y=>(
+            <button key={y} onClick={()=>setJeeYear(y)} style={{flex:1,padding:"12px 0",borderRadius:12,border:`2px solid ${jeeYear===y?T.accent:"#E2E8F0"}`,background:jeeYear===y?"#EFF6FF":"white",color:jeeYear===y?T.accent:T.muted,fontWeight:700,cursor:"pointer",fontSize:14,fontFamily:"'Nunito',sans-serif",transition:"all 0.15s"}}>{y}</button>
+          ))}
+        </div>
+      </div>
+      <div style={{marginBottom:24}}>
+        <div style={{display:"flex",justifyContent:"space-between",marginBottom:10}}>
+          <div style={{fontSize:12,color:T.muted,fontWeight:700,letterSpacing:0.5}}>DAILY STUDY HOURS</div>
+          <div style={{fontWeight:800,fontSize:16,color:T.accent}}>{studyHours}h / day</div>
+        </div>
+        <input type="range" min={1} max={10} value={studyHours} onChange={e=>setStudyHours(Number(e.target.value))} style={{width:"100%",accentColor:T.accent,cursor:"pointer"}}/>
+        <div style={{display:"flex",justifyContent:"space-between",marginTop:4}}><span style={{fontSize:11,color:T.muted}}>1h</span><span style={{fontSize:11,color:T.muted}}>10h</span></div>
+      </div>
+      <button onClick={()=>setStep(2)} style={btnStyle}>Next →</button>
+    </div>,
+
+    // Step 2 — Hard subjects
+    <div key={2} className="fade-up">
+      <div style={{fontWeight:800,fontSize:22,color:T.text,marginBottom:4}}>Which subjects feel hard?</div>
+      <div style={{fontSize:14,color:T.muted,marginBottom:24}}>We will prioritise these in your plans. You can change this later.</div>
+      <div style={{display:"flex",flexDirection:"column",gap:12,marginBottom:28}}>
+        {subjs.map(s=>{
+          const sel=hardSubjects.includes(s.k);
+          return(
+            <button key={s.k} onClick={()=>toggleSubj(s.k)} style={{padding:"16px 20px",borderRadius:16,border:`2px solid ${sel?s.color:"#E2E8F0"}`,background:sel?COL_BG[s.k]:"white",cursor:"pointer",display:"flex",alignItems:"center",gap:14,transition:"all 0.15s",fontFamily:"'Nunito',sans-serif"}}>
+              <span style={{fontSize:28}}>{s.icon}</span>
+              <div style={{textAlign:"left"}}>
+                <div style={{fontWeight:700,fontSize:15,color:sel?s.color:T.text}}>{s.label}</div>
+                <div style={{fontSize:12,color:T.muted,marginTop:2}}>{sel?"Marked as difficult":"Tap to mark as difficult"}</div>
+              </div>
+              {sel&&<div style={{marginLeft:"auto",width:22,height:22,borderRadius:"50%",background:s.color,display:"flex",alignItems:"center",justifyContent:"center",color:"white",fontSize:12,fontWeight:900,flexShrink:0}}>✓</div>}
+            </button>
+          );
+        })}
+      </div>
+      <button onClick={finish} style={{...btnStyle,background:`linear-gradient(135deg,${T.accent},${T.green})`}}>Start Planning 🚀</button>
+    </div>
+  ];
+
+  return(
+    <div style={{minHeight:"100vh",background:"linear-gradient(135deg,#EFF6FF,#ECFDF5)",display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
+      <div style={{width:"100%",maxWidth:420}}>
+        {/* Step indicators */}
+        <div style={{display:"flex",gap:6,justifyContent:"center",marginBottom:28}}>
+          {[0,1,2].map(i=><div key={i} style={{height:4,borderRadius:99,background:i<=step?T.accent:"#CBD5E1",flex:i===step?2:1,transition:"all 0.3s"}}/>)}
+        </div>
+        <Card style={{padding:"28px 24px"}}>
+          {steps[step]}
+          {step>0&&<button onClick={()=>setStep(s=>s-1)} style={{width:"100%",marginTop:12,padding:"11px",background:"transparent",border:"1.5px solid #E2E8F0",borderRadius:12,color:T.muted,fontSize:14,cursor:"pointer",fontFamily:"'Nunito',sans-serif",fontWeight:600}}>← Back</button>}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+const btnStyle={width:"100%",padding:"14px",background:`linear-gradient(135deg,${T.accent},#2563EB)`,color:"white",border:"none",borderRadius:14,fontSize:15,fontWeight:800,cursor:"pointer",fontFamily:"'Nunito',sans-serif",boxShadow:"0 4px 16px rgba(59,130,246,0.3)"};
+
+// ── TODAY VIEW ────────────────────────────────────────────────────────────────
+function TodayView({plans,progress,onToggle,streak,xp,onStartFocus,userProfile}){
+  const tasks=plans.filter(p=>getPlanStatus(p,progress)==="active").flatMap(plan=>{
+    const todayItems=plan.schedule?.[TODAY]||[];
+    return todayItems.map(item=>{
+      const topicId=typeof item==="string"?item:item.topicId;
+      const session=typeof item==="string"?"R":item.session;
+      const key=`${topicId}_${session}`;
+      return{planId:plan.id,planName:plan.name,key,topicId,session,ch:ALL_MAP[topicId],done:!!(progress[plan.id]?.[TODAY]?.[key])};
+    });
+  });
+  const doneCount=tasks.filter(t=>t.done).length;
+  const pct=tasks.length>0?Math.round(doneCount/tasks.length*100):0;
+  const lv=getLevel(xp);
+  const jeeDate=new Date(`${userProfile?.jeeYear||2027}-04-05`);
+  const daysLeft=Math.max(0,Math.ceil((jeeDate-new Date())/(1000*60*60*24)));
+
+  return(
+    <div className="fade-up">
+      {/* Top stats */}
+      <div style={{display:"flex",gap:8,marginBottom:14}}>
+        <Card style={{flex:1,padding:"14px",display:"flex",alignItems:"center",gap:10}}>
+          <span style={{fontSize:24}}>{lv.icon}</span>
+          <div><div style={{fontSize:10,fontWeight:700,color:T.accent,letterSpacing:0.5}}>{lv.name}</div><div style={{fontWeight:800,fontSize:16,color:T.text}}>{xp} <span style={{fontSize:10,color:T.muted,fontWeight:600}}>XP</span></div></div>
+        </Card>
+        <Card style={{padding:"14px",display:"flex",alignItems:"center",gap:8,minWidth:90}}>
+          <span style={{fontSize:22}}>🔥</span>
+          <div><div style={{fontSize:10,fontWeight:700,color:T.orange,letterSpacing:0.5}}>STREAK</div><div style={{fontWeight:800,fontSize:16,color:T.text}}>{streak}<span style={{fontSize:10,color:T.muted,fontWeight:600}}> d</span></div></div>
+        </Card>
+        <Card style={{padding:"14px",display:"flex",alignItems:"center",gap:8,minWidth:90}}>
+          <span style={{fontSize:20}}>🎯</span>
+          <div><div style={{fontSize:10,fontWeight:700,color:T.red,letterSpacing:0.5}}>JEE {userProfile?.jeeYear||2027}</div><div style={{fontWeight:800,fontSize:16,color:T.text}}>{daysLeft}<span style={{fontSize:10,color:T.muted,fontWeight:600}}> d</span></div></div>
+        </Card>
+      </div>
+
+      {/* Today card */}
+      <Card style={{padding:"18px",marginBottom:14}} shadow>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:tasks.length>0?12:0}}>
+          <div>
+            <div style={{fontSize:11,fontWeight:700,color:T.muted,letterSpacing:0.5,marginBottom:3}}>TODAY</div>
+            <div style={{fontWeight:800,fontSize:15,color:T.text,lineHeight:1.3}}>{fmtLong(TODAY)}</div>
+          </div>
+          {tasks.length>0&&<div style={{textAlign:"right"}}><div style={{fontWeight:900,fontSize:28,color:pct===100?T.green:T.accent,lineHeight:1}}>{pct}<span style={{fontSize:14}}>%</span></div><div style={{fontSize:10,color:T.muted}}>{doneCount}/{tasks.length}</div></div>}
+        </div>
+        {tasks.length>0&&<Bar pct={pct} color={pct===100?T.green:T.accent}/>}
+      </Card>
+
+      {!tasks.length?(
+        <div style={{textAlign:"center",color:T.muted,paddingTop:50}}>
+          <div style={{fontSize:52,marginBottom:12}}>📋</div>
+          <div style={{fontSize:14,lineHeight:1.8,color:T.muted}}>No tasks today.<br/>Create a plan to begin.</div>
+        </div>
+      ):tasks.map((t,i)=>{
+        const sc=SESSIONS[t.session]||SESSIONS.R;
+        const tc=COL[t.ch?.subj]||T.accent;
+        return(
+          <div key={t.key+t.planId} style={{background:t.done?T.green+"0d":"white",border:`1.5px solid ${t.done?T.green+"30":"#E2E8F0"}`,borderRadius:16,padding:"13px 15px",marginBottom:9,animation:`fadeUp 0.3s ${i*0.06}s ease both`,boxShadow:T.shadow}}>
+            <div style={{display:"flex",alignItems:"center",gap:10}}>
+              <div onClick={()=>onToggle(t.planId,TODAY,t.key)} style={{cursor:"pointer",flexShrink:0}}>
+                <div style={{width:24,height:24,borderRadius:7,border:`2.5px solid ${t.done?T.green:"#CBD5E1"}`,background:t.done?T.green:"white",display:"flex",alignItems:"center",justifyContent:"center",color:"white",fontSize:13,fontWeight:900,transition:"all 0.2s"}}>{t.done&&"✓"}</div>
+              </div>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontWeight:700,fontSize:14,color:t.done?T.green:T.text,textDecoration:t.done?"line-through":"none",opacity:t.done?0.7:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{t.ch?.name||t.topicId}</div>
+                <div style={{display:"flex",alignItems:"center",gap:6,marginTop:4}}>
+                  <SessionBadge session={t.session}/>
+                  <span style={{fontSize:10,color:T.muted}}>{t.planName}</span>
+                </div>
+              </div>
+              {!t.done&&<button onClick={()=>onStartFocus({topicId:t.topicId,session:t.session,key:t.key,ch:t.ch,planId:t.planId,planName:t.planName})} style={{padding:"6px 12px",background:COL_BG[t.ch?.subj]||"#EFF6FF",border:`1.5px solid ${tc}30`,borderRadius:10,color:tc,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"'Nunito',sans-serif",whiteSpace:"nowrap",flexShrink:0}}>🎯 Focus</button>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── PLANS VIEW ────────────────────────────────────────────────────────────────
+function PlansView({plans,progress,onDelete,onView,onExtend}){
+  const[tab,setTab]=useState("active");
+  const active=plans.filter(p=>["active","upcoming"].includes(getPlanStatus(p,progress)));
+  const arch=plans.filter(p=>["completed","expired"].includes(getPlanStatus(p,progress)));
+  const show=tab==="active"?active:arch;
+
+  if(!plans.length)return(
+    <div style={{textAlign:"center",color:T.muted,paddingTop:60}} className="fade-up">
+      <div style={{fontSize:52,marginBottom:12}}>📋</div>
+      <div style={{fontSize:14,lineHeight:1.8}}>No plans yet.<br/>Tap <b style={{color:T.accent}}>New</b> to create one.</div>
+    </div>
+  );
+
+  return(
+    <div className="fade-up">
+      <div style={{display:"flex",gap:8,marginBottom:14,background:"white",borderRadius:14,padding:4,boxShadow:T.shadow}}>
+        {[["active",`Active (${active.length})`],["archive",`Archive (${arch.length})`]].map(([k,l])=>(
+          <button key={k} onClick={()=>setTab(k)} style={{flex:1,padding:"9px",borderRadius:10,border:"none",background:tab===k?T.accent:"transparent",color:tab===k?"white":T.muted,fontWeight:700,cursor:"pointer",fontSize:12,fontFamily:"'Nunito',sans-serif",transition:"all 0.15s"}}>{l}</button>
+        ))}
+      </div>
+      {!show.length?<div style={{textAlign:"center",color:T.muted,paddingTop:40,fontSize:14}}>{tab==="active"?"No active plans.":"No archived plans yet."}</div>
+      :show.map(plan=>{
+        const allKeys=Object.values(plan.schedule||{}).flat().map(t=>typeof t==="string"?t:`${t.topicId}_${t.session}`);
+        const doneKeys=new Set(Object.values(progress[plan.id]||{}).flatMap(d=>Object.keys(d).filter(k=>d[k])));
+        const pct=allKeys.length>0?Math.round(doneKeys.size/allKeys.length*100):0;
+        const st=getPlanStatus(plan,progress);
+        const todayItems=(plan.schedule?.[TODAY]||[]).map(t=>typeof t==="string"?ALL_MAP[t]?.name:ALL_MAP[t?.topicId]?.name).filter(Boolean);
+        const subjectCount={};
+        allKeys.forEach(k=>{const tid=k.split('_')[0];const s=ALL_MAP[tid]?.subj;if(s)subjectCount[s]=(subjectCount[s]||0)+1;});
+
+        return(
+          <Card key={plan.id} style={{padding:"18px",marginBottom:12}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:10}}>
+              <div style={{flex:1,minWidth:0,marginRight:12}}>
+                <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4,flexWrap:"wrap"}}>
+                  <div style={{fontWeight:800,fontSize:15,color:T.text,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{plan.name}</div>
+                  <STag status={st}/>
+                </div>
+                <div style={{fontSize:11,color:T.muted}}>{fmtDate(plan.startDate)} → {fmtDate(plan.endDate)}</div>
+              </div>
+              <div style={{textAlign:"right",flexShrink:0}}>
+                <div style={{fontWeight:900,fontSize:26,color:st==="completed"?T.green:st==="expired"?T.red:T.accent,lineHeight:1}}>{pct}<span style={{fontSize:12}}>%</span></div>
+                <div style={{fontSize:10,color:T.muted}}>{doneKeys.size}/{allKeys.length}</div>
+              </div>
+            </div>
+            <Bar pct={pct} color={st==="completed"?T.green:st==="expired"?T.red:T.accent}/>
+            <div style={{display:"flex",gap:6,marginTop:10,flexWrap:"wrap"}}>
+              {Object.entries(subjectCount).map(([s,n])=><span key={s} style={{fontSize:10,fontWeight:700,background:COL_BG[s],color:COL[s],borderRadius:8,padding:"3px 9px"}}>{SUBJ_ICON[s]} {n}</span>)}
+            </div>
+            {st==="active"&&todayItems.length>0&&<div style={{marginTop:10,fontSize:11,color:T.muted,borderTop:"1px solid #F1F5F9",paddingTop:10,lineHeight:1.7}}><span style={{color:T.accent,fontWeight:700}}>Today → </span>{todayItems.slice(0,3).join(" · ")}{todayItems.length>3&&" ..."}</div>}
+            {st==="expired"&&<div style={{marginTop:10,padding:"8px 12px",background:"#FEF2F2",border:"1px solid #FECACA",borderRadius:10,fontSize:11,color:T.red}}>⚠️ Plan expired — {allKeys.length-doneKeys.size} tasks incomplete</div>}
+            <div style={{display:"flex",gap:14,marginTop:12,flexWrap:"wrap"}}>
+              <button onClick={()=>onView(plan,false)} style={{fontSize:12,color:T.accent,background:"none",border:"none",cursor:"pointer",padding:0,fontWeight:700,fontFamily:"'Nunito',sans-serif"}}>View Schedule →</button>
+              {(st==="completed"||st==="expired")&&<button onClick={()=>onView(plan,true)} style={{fontSize:12,color:T.green,background:"none",border:"none",cursor:"pointer",padding:0,fontWeight:700,fontFamily:"'Nunito',sans-serif"}}>📋 Summary</button>}
+              {st==="expired"&&<button onClick={()=>onExtend(plan)} style={{fontSize:12,color:T.orange,background:"none",border:"none",cursor:"pointer",padding:0,fontWeight:700,fontFamily:"'Nunito',sans-serif"}}>📅 Extend</button>}
+              <button onClick={()=>onDelete(plan.id)} style={{fontSize:12,color:T.red,background:"none",border:"none",cursor:"pointer",padding:0,fontFamily:"'Nunito',sans-serif"}}>Delete</button>
+            </div>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── PLAN DETAIL ───────────────────────────────────────────────────────────────
+function PlanDetail({plan,progress,onToggle,onBack,onStartFocus}){
+  const entries=Object.entries(plan.schedule||{});
+  const isDone=(pid,date,key)=>!!(progress[pid]?.[date]?.[key]);
+  const st=getPlanStatus(plan,progress);
+  return(
+    <div className="fade-up">
+      <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:16}}>
+        <button onClick={onBack} style={{width:38,height:38,borderRadius:12,border:"1.5px solid #E2E8F0",background:"white",color:T.text,cursor:"pointer",fontSize:20,display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"'Nunito',sans-serif",boxShadow:T.shadow}}>‹</button>
+        <div style={{fontWeight:800,fontSize:16,color:T.text,flex:1}}>{plan.name}</div>
+        <STag status={st}/>
+      </div>
+      {entries.map(([date,items])=>{
+        const isPast=date<TODAY,isToday=date===TODAY;
+        const allDone=items.length>0&&items.every(item=>{
+          const topicId=typeof item==="string"?item:item.topicId;
+          const session=typeof item==="string"?"R":item.session;
+          return isDone(plan.id,date,`${topicId}_${session}`);
+        });
+        return(
+          <div key={date} style={{background:isToday?"#EFF6FF":allDone?"#ECFDF5":"white",border:`1.5px solid ${isToday?"#BFDBFE":allDone?"#A7F3D0":"#F1F5F9"}`,borderRadius:14,padding:"12px 14px",marginBottom:8,boxShadow:T.shadow}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:items.length?8:0}}>
+              <span style={{fontWeight:700,fontSize:12,color:isToday?T.accent:isPast?T.muted:T.textSoft}}>{isToday?"▶ ":""}{fmtDate(date)}</span>
+              <div style={{display:"flex",gap:6,alignItems:"center"}}>
+                {items.length>0&&<span style={{fontSize:10,fontWeight:700,background:"#F1F5F9",color:T.muted,borderRadius:6,padding:"2px 8px"}}>{items.length} tasks</span>}
+              </div>
+            </div>
+            {!items.length?<div style={{fontSize:11,color:T.muted}}>Rest / Buffer</div>:items.map((item,idx)=>{
+              const topicId=typeof item==="string"?item:item.topicId;
+              const session=typeof item==="string"?"R":item.session;
+              const key=`${topicId}_${session}`;
+              const ch=ALL_MAP[topicId];const d=isDone(plan.id,date,key);
+              const sc=SESSIONS[session]||SESSIONS.R;
+              return(
+                <div key={key+idx} style={{display:"flex",alignItems:"center",gap:8,marginBottom:7}}>
+                  <div onClick={()=>onToggle(plan.id,date,key)} style={{cursor:"pointer",flexShrink:0}}>
+                    <div style={{width:18,height:18,borderRadius:5,border:`2px solid ${d?T.green:"#CBD5E1"}`,background:d?T.green:"white",display:"flex",alignItems:"center",justifyContent:"center",color:"white",fontSize:10,fontWeight:900,transition:"all 0.15s"}}>{d&&"✓"}</div>
+                  </div>
+                  <span style={{fontSize:13,fontWeight:600,color:d?T.green:T.text,textDecoration:d?"line-through":"none",opacity:d?0.6:1,flex:1}}>{ch?.name||topicId}</span>
+                  <SessionBadge session={session}/>
+                  {!d&&isToday&&<button onClick={()=>onStartFocus({topicId,session,key,ch,planId:plan.id,planName:plan.name})} style={{padding:"3px 9px",background:sc.bg,border:`1px solid ${sc.color}30`,borderRadius:8,color:sc.color,fontSize:10,fontWeight:700,cursor:"pointer",fontFamily:"'Nunito',sans-serif",flexShrink:0}}>Focus</button>}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── CREATE PLAN ───────────────────────────────────────────────────────────────
+function CreateView({onSave,userProfile}){
+  const[step,setStep]=useState(1);
+  const[name,setName]=useState("");
+  const[start,setStart]=useState("");
+  const[end,setEnd]=useState("");
+  const[topicSessions,setTopicSessions]=useState({});
+  const[sched,setSched]=useState(null);
+  const ok=start&&end&&start<=end;
+  const selCount=Object.keys(topicSessions).length;
+
+  const inp={width:"100%",padding:"13px 15px",borderRadius:12,border:"1.5px solid #E2E8F0",fontSize:14,outline:"none",display:"block",fontFamily:"'Nunito',sans-serif",color:T.text,background:"white"};
+  const lbl={display:"block",fontSize:11,fontWeight:700,color:T.muted,marginBottom:6,marginTop:16,letterSpacing:0.5};
+  const back=<button onClick={()=>setStep(s=>s-1)} style={{width:38,height:38,borderRadius:12,border:"1.5px solid #E2E8F0",background:"white",color:T.text,cursor:"pointer",fontSize:20,display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"'Nunito',sans-serif"}}>‹</button>;
+
+  const doGenerate=()=>{
+    const selections=Object.entries(topicSessions).map(([id,sessions])=>({...ALL_MAP[id],sessions})).filter(Boolean);
+    setSched(buildSmartSchedule(selections,start,end));
+    setStep(3);
+  };
+
+  if(step===1)return(
+    <div className="fade-up">
+      <div style={{fontWeight:800,fontSize:20,color:T.text,marginBottom:4}}>New Study Plan</div>
+      <div style={{fontSize:13,color:T.muted,marginBottom:18}}>Set your dates and we will build a smart schedule.</div>
+      <Card style={{padding:"20px"}}>
+        <label style={lbl}>PLAN NAME</label>
+        <input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. 14-Day Revision" style={inp}/>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+          <div><label style={lbl}>START DATE</label><input type="date" value={start} onChange={e=>setStart(e.target.value)} style={inp}/></div>
+          <div><label style={lbl}>END DATE</label><input type="date" value={end} onChange={e=>setEnd(e.target.value)} style={inp}/></div>
+        </div>
+        <button onClick={()=>setStep(2)} disabled={!ok} style={{...btnStyle,marginTop:20,opacity:ok?1:0.4,cursor:ok?"pointer":"default"}}>Next: Pick Topics →</button>
+      </Card>
+    </div>
+  );
+
+  if(step===2)return(
+    <div className="fade-up">
+      <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:16}}>
+        {back}
+        <div style={{flex:1}}><div style={{fontWeight:800,fontSize:18,color:T.text}}>Select Topics</div><div style={{fontSize:12,color:T.muted}}>Choose sessions per topic</div></div>
+        <span style={{fontSize:11,fontWeight:700,background:"#EFF6FF",color:T.accent,borderRadius:20,padding:"4px 12px"}}>{selCount} topics</span>
+      </div>
+
+      {/* Hard subjects notice */}
+      {userProfile?.hardSubjects?.length>0&&(
+        <div style={{background:"#FFFBEB",border:"1px solid #FDE68A",borderRadius:12,padding:"10px 14px",marginBottom:12,fontSize:12,color:"#92400E"}}>
+          ⚠️ Your hard subjects: <b>{userProfile.hardSubjects.map(s=>s.charAt(0).toUpperCase()+s.slice(1)).join(", ")}</b> — these will get priority spacing.
+        </div>
+      )}
+
+      <SubjectPicker label="Mathematics" color={COL.maths} bg={COL_BG.maths} chapters={MATHS} topicSessions={topicSessions} setTopicSessions={setTopicSessions}/>
+      <SubjectPicker label="Physics" color={COL.physics} bg={COL_BG.physics} chapters={PHYSICS} topicSessions={topicSessions} setTopicSessions={setTopicSessions}/>
+      <div style={{fontSize:11,fontWeight:700,color:COL.chemistry,padding:"8px 4px 4px",letterSpacing:0.5}}>CHEMISTRY</div>
+      <SubjectPicker label="Physical Chemistry" color={COL.chemistry} bg={COL_BG.chemistry} chapters={CHEM_PHY} topicSessions={topicSessions} setTopicSessions={setTopicSessions}/>
+      <SubjectPicker label="Organic Chemistry" color="#EF4444" bg="#FEF2F2" chapters={CHEM_ORG} topicSessions={topicSessions} setTopicSessions={setTopicSessions}/>
+      <SubjectPicker label="Inorganic Chemistry" color="#8B5CF6" bg="#F5F3FF" chapters={CHEM_INO} topicSessions={topicSessions} setTopicSessions={setTopicSessions}/>
+
+      <button onClick={doGenerate} disabled={!selCount} style={{...btnStyle,marginTop:14,opacity:selCount?1:0.4,cursor:selCount?"pointer":"default"}}>✦ Generate Smart Plan ({selCount} topics) →</button>
+    </div>
+  );
+
+  if(step===3){
+    const entries=Object.entries(sched||{}).filter(([,items])=>items.length>0);
+    const totalTasks=entries.reduce((a,[,items])=>a+items.length,0);
+    const bySubj={};
+    entries.forEach(([,items])=>items.forEach(item=>{const s=ALL_MAP[item.topicId]?.subj;if(s)bySubj[s]=(bySubj[s]||0)+1;}));
+    const bySess={};
+    entries.forEach(([,items])=>items.forEach(item=>{bySess[item.session]=(bySess[item.session]||0)+1;}));
+    return(
+      <div className="fade-up">
+        <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:16}}>
+          {back}
+          <div style={{flex:1}}><div style={{fontWeight:800,fontSize:18,color:T.text}}>Smart Plan Preview</div></div>
+          <span style={{fontSize:11,color:T.muted}}>{entries.length} days</span>
+        </div>
+
+        {/* Summary */}
+        <Card style={{padding:"16px",marginBottom:12,background:"linear-gradient(135deg,#EFF6FF,#ECFDF5)"}}>
+          <div style={{fontWeight:700,fontSize:13,color:T.text,marginBottom:10}}>📊 Plan Summary</div>
+          <div style={{display:"flex",gap:12,marginBottom:10}}>
+            <div style={{textAlign:"center",flex:1}}>
+              <div style={{fontWeight:900,fontSize:22,color:T.accent}}>{totalTasks}</div>
+              <div style={{fontSize:10,color:T.muted}}>Total Tasks</div>
+            </div>
+            <div style={{textAlign:"center",flex:1}}>
+              <div style={{fontWeight:900,fontSize:22,color:T.green}}>{entries.length}</div>
+              <div style={{fontSize:10,color:T.muted}}>Study Days</div>
+            </div>
+            <div style={{textAlign:"center",flex:1}}>
+              <div style={{fontWeight:900,fontSize:22,color:T.orange}}>{selCount}</div>
+              <div style={{fontSize:10,color:T.muted}}>Topics</div>
+            </div>
+          </div>
+          <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>
+            {Object.entries(bySubj).map(([s,n])=><span key={s} style={{fontSize:10,fontWeight:700,background:COL_BG[s],color:COL[s],borderRadius:8,padding:"3px 9px"}}>{SUBJ_ICON[s]} {n}</span>)}
+          </div>
+          <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+            {Object.entries(bySess).map(([s,n])=>{const sv=SESSIONS[s];return <span key={s} style={{fontSize:10,fontWeight:700,background:sv?.bg,color:sv?.color,borderRadius:8,padding:"3px 9px"}}>{sv?.icon} {sv?.short}: {n}</span>;})}
+          </div>
+        </Card>
+
+        <div style={{maxHeight:"38vh",overflowY:"auto",marginBottom:12}}>
+          {entries.map(([date,items])=>(
+            <div key={date} style={{background:"white",border:"1px solid #F1F5F9",borderRadius:12,padding:"11px 14px",marginBottom:7,boxShadow:T.shadow}}>
+              <div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}>
+                <span style={{fontWeight:700,fontSize:12,color:T.accent}}>{fmtDate(date)}</span>
+                <span style={{fontSize:10,color:T.muted}}>{items.length} tasks</span>
+              </div>
+              {items.map((item,idx)=>{
+                const ch=ALL_MAP[item.topicId];const sv=SESSIONS[item.session];
+                return <div key={idx} style={{display:"flex",alignItems:"center",gap:8,marginBottom:5}}>
+                  <div style={{width:7,height:7,borderRadius:"50%",background:COL[ch?.subj]||"#ccc",flexShrink:0}}/>
+                  <span style={{fontSize:12,color:T.textSoft,flex:1}}>{ch?.name}</span>
+                  <span style={{fontSize:10,fontWeight:700,background:sv?.bg,color:sv?.color,borderRadius:6,padding:"2px 7px"}}>{sv?.icon}{sv?.short}</span>
+                </div>;
+              })}
+            </div>
+          ))}
+        </div>
+
+        <button onClick={()=>{
+          const subjects=[...new Set(Object.keys(topicSessions).map(id=>ALL_MAP[id]?.subj).filter(Boolean))];
+          onSave({id:Date.now().toString(),name:name||`Plan – ${fmtDate(start,{month:"short",day:"numeric"})}`,startDate:start,endDate:end,subjects,topicSessions,schedule:sched,createdAt:new Date().toISOString()});
+        }} style={{...btnStyle,background:`linear-gradient(135deg,#059669,${T.green})`}}>✦ Save Plan 🚀</button>
+      </div>
+    );
+  }
+}
+
+// ── PROGRESS VIEW ─────────────────────────────────────────────────────────────
+function ProgressView({plans,progress,xp,streak,earnedBadges=[],pomoCount=0}){
+  const lv=getLevel(xp),nvl=getLevel(xp+1);
+  const xpToNext=nvl.min>xp?nvl.min-xp:0;
+  const allKeys=plans.flatMap(p=>Object.values(p.schedule||{}).flat().map(t=>typeof t==="string"?t:`${t.topicId}_${t.session}`));
+  const allDone=plans.flatMap(p=>Object.values(progress[p.id]||{}).flatMap(d=>Object.keys(d).filter(k=>d[k])));
+  const ov=allKeys.length>0?Math.round(allDone.length/allKeys.length*100):0;
+
+  if(!plans.length)return <div style={{textAlign:"center",color:T.muted,paddingTop:60}} className="fade-up"><div style={{fontSize:52,marginBottom:12}}>📊</div><div style={{fontSize:14,lineHeight:1.8}}>No data yet.<br/>Complete tasks to earn XP!</div></div>;
+
+  return(
+    <div className="fade-up">
+      <Card style={{padding:"20px",marginBottom:12,background:"linear-gradient(135deg,#EFF6FF,#ECFDF5)"}}>
+        <div style={{display:"flex",alignItems:"center",gap:14,marginBottom:14}}>
+          <span style={{fontSize:44}}>{lv.icon}</span>
+          <div style={{flex:1}}><div style={{fontSize:10,fontWeight:700,color:T.muted,letterSpacing:0.5,marginBottom:2}}>LEVEL</div><div style={{fontWeight:900,fontSize:22,color:T.text}}>{lv.name}</div><div style={{fontWeight:800,fontSize:16,color:T.accent}}>{xp} XP</div></div>
+          <div style={{textAlign:"center"}}><div style={{fontWeight:800,fontSize:18,color:T.orange}}>🔥{streak}</div><div style={{fontSize:9,color:T.muted,marginBottom:6}}>STREAK</div><div style={{fontWeight:800,fontSize:18,color:"#8B5CF6"}}>⏱️{pomoCount}</div><div style={{fontSize:9,color:T.muted}}>POMOS</div></div>
+        </div>
+        {xpToNext>0&&<><div style={{fontSize:11,color:T.muted,marginBottom:6}}>{xpToNext} XP to {nvl.name} {nvl.icon}</div><Bar pct={Math.round(((xp-lv.min)/Math.max(1,nvl.min-lv.min))*100)}/></>}
+      </Card>
+
+      <Card style={{padding:"16px",marginBottom:12}}>
+        <div style={{display:"flex",justifyContent:"space-between",marginBottom:12}}><div style={{fontWeight:700,fontSize:14,color:T.text}}>🏅 Badges</div><div style={{fontSize:11,color:T.muted}}>{earnedBadges.length}/{BADGE_DEFS.length}</div></div>
+        <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
+          {BADGE_DEFS.map(b=>{const e=earnedBadges.includes(b.id);return <div key={b.id} title={b.desc} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3,padding:"8px 10px",background:e?"#EFF6FF":"#F8FAFC",border:`1.5px solid ${e?"#BFDBFE":"#E2E8F0"}`,borderRadius:12,opacity:e?1:0.35,minWidth:54}}><span style={{fontSize:20,filter:e?"none":"grayscale(1)"}}>{b.icon}</span><span style={{fontSize:8,color:e?T.accent:T.muted,fontWeight:700,textAlign:"center",lineHeight:1.2}}>{b.name}</span></div>;})}
+        </div>
+      </Card>
+
+      <Card style={{padding:"20px",marginBottom:12,textAlign:"center"}}>
+        <div style={{fontWeight:900,fontSize:52,color:T.accent,lineHeight:1}}>{ov}<span style={{fontSize:22}}>%</span></div>
+        <div style={{color:T.muted,fontSize:11,marginTop:6,letterSpacing:0.5}}>OVERALL PROGRESS</div>
+        <div style={{color:T.muted,fontSize:11,marginTop:4}}>{allDone.length} of {allKeys.length} tasks completed</div>
+      </Card>
+
+      {plans.map(plan=>{
+        const allK=Object.values(plan.schedule||{}).flat().map(t=>typeof t==="string"?t:`${t.topicId}_${t.session}`);
+        const doneK=new Set(Object.values(progress[plan.id]||{}).flatMap(d=>Object.keys(d).filter(k=>d[k])));
+        const pct=allK.length>0?Math.round(doneK.size/allK.length*100):0;
+        const st=getPlanStatus(plan,progress);
+        const byS={};
+        allK.forEach(k=>{const tid=k.split('_')[0];const s=ALL_MAP[tid]?.subj;if(!s)return;if(!byS[s])byS[s]={t:0,d:0};byS[s].t++;if(doneK.has(k))byS[s].d++;});
+        return(
+          <Card key={plan.id} style={{padding:"16px",marginBottom:12}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}><div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,fontSize:14,color:T.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",marginBottom:4}}>{plan.name}</div><STag status={st}/></div><div style={{fontWeight:800,fontSize:20,color:st==="completed"?T.green:st==="expired"?T.red:T.accent,marginLeft:12,flexShrink:0}}>{pct}%</div></div>
+            <Bar pct={pct} color={st==="completed"?T.green:st==="expired"?T.red:T.accent}/>
+            <div style={{marginTop:12,display:"flex",flexDirection:"column",gap:8}}>
+              {Object.entries(byS).map(([s,{t,d}])=>(
+                <div key={s} style={{display:"flex",alignItems:"center",gap:8}}>
+                  <span style={{fontSize:13,color:COL[s],width:16,flexShrink:0}}>{SUBJ_ICON[s]}</span>
+                  <span style={{fontSize:12,width:80,textTransform:"capitalize",color:T.muted,flexShrink:0}}>{s}</span>
+                  <div style={{flex:1}}><Bar pct={t>0?Math.round(d/t*100):0} color={COL[s]} h={5}/></div>
+                  <span style={{fontSize:10,color:T.muted,minWidth:34,textAlign:"right",flexShrink:0}}>{d}/{t}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── SETTINGS VIEW ─────────────────────────────────────────────────────────────
+function SettingsView({user,userProfile,setUserProfile,pomoSettings,setPomoSettings,focusMinutes,streak,pomoCount,xp,onSignOut}){
+  const[saved,setSaved]=useState(false);
+  const[work,setWork]=useState(pomoSettings.workMin);
+  const[short,setShort]=useState(pomoSettings.shortMin);
+  const[long,setLong]=useState(pomoSettings.longMin);
+  const[hardSubjs,setHardSubjs]=useState(userProfile?.hardSubjects||[]);
+  const[jeeYear,setJeeYear]=useState(userProfile?.jeeYear||"2027");
+  const lv=getLevel(xp);
+
+  const last7=Array.from({length:7},(_,i)=>{
+    const d=addDays(TODAY,-(6-i));
+    return{date:d,label:fmtDate(d,{weekday:'short'}).split(',')[0],mins:focusMinutes[d]||0};
+  });
+  const maxMins=Math.max(...last7.map(d=>d.mins),1);
+
+  const save=()=>{
+    setPomoSettings({workMin:work,shortMin:short,longMin:long});
+    setUserProfile({...userProfile,hardSubjects:hardSubjs,jeeYear});
+    setSaved(true);setTimeout(()=>setSaved(false),2000);
+  };
+
+  const subjs=[{k:"maths",label:"Maths",color:COL.maths},{k:"physics",label:"Physics",color:COL.physics},{k:"chemistry",label:"Chemistry",color:COL.chemistry}];
+
+  return(
+    <div className="fade-up">
+      {/* Profile */}
+      <Card style={{padding:"20px",marginBottom:12}}>
+        <div style={{display:"flex",alignItems:"center",gap:14,marginBottom:16}}>
+          <img src={user.photoURL||""} onError={e=>{e.target.style.display="none";}} style={{width:58,height:58,borderRadius:"50%",border:`3px solid ${T.accent}`}}/>
+          <div style={{flex:1}}>
+            <div style={{fontWeight:800,fontSize:17,color:T.text}}>{userProfile?.displayName||user.displayName||"Scholar"}</div>
+            <div style={{fontSize:12,color:T.muted,marginTop:2}}>{user.email}</div>
+            <div style={{display:"flex",alignItems:"center",gap:6,marginTop:6}}><span style={{fontSize:18}}>{lv.icon}</span><span style={{fontSize:13,color:T.accent,fontWeight:700}}>{lv.name}</span><span style={{fontSize:11,color:T.muted}}>· {xp} XP</span></div>
+          </div>
+        </div>
+        <div style={{display:"flex",gap:8}}>
+          <div style={{flex:1,textAlign:"center",background:T.surface,borderRadius:12,padding:"10px 8px"}}><div style={{fontWeight:800,fontSize:18,color:T.orange}}>🔥{streak}</div><div style={{fontSize:9,color:T.muted,marginTop:2}}>DAY STREAK</div></div>
+          <div style={{flex:1,textAlign:"center",background:T.surface,borderRadius:12,padding:"10px 8px"}}><div style={{fontWeight:800,fontSize:18,color:"#8B5CF6"}}>⏱️{pomoCount}</div><div style={{fontSize:9,color:T.muted,marginTop:2}}>POMODOROS</div></div>
+          <div style={{flex:1,textAlign:"center",background:T.surface,borderRadius:12,padding:"10px 8px"}}><div style={{fontWeight:800,fontSize:18,color:T.green}}>{Math.round(Object.values(focusMinutes).reduce((a,b)=>a+b,0)/60*10)/10}h</div><div style={{fontSize:9,color:T.muted,marginTop:2}}>FOCUSED</div></div>
+        </div>
+        <button onClick={onSignOut} style={{width:"100%",marginTop:14,padding:"11px",background:"#FEF2F2",border:"1.5px solid #FECACA",borderRadius:12,color:T.red,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"'Nunito',sans-serif"}}>Sign Out</button>
+      </Card>
+
+      {/* Focus graph */}
+      <Card style={{padding:"18px",marginBottom:12}}>
+        <div style={{fontWeight:700,fontSize:14,color:T.text,marginBottom:16}}>📊 Focus Time — Last 7 Days</div>
+        <div style={{display:"flex",alignItems:"flex-end",gap:6,height:80}}>
+          {last7.map(d=>{const h=d.mins>0?Math.max(8,Math.round((d.mins/maxMins)*72)):4;const isToday=d.date===TODAY;return(
+            <div key={d.date} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
+              <div style={{fontSize:9,color:T.muted}}>{d.mins>0?`${d.mins}m`:""}</div>
+              <div style={{width:"100%",height:h,background:isToday?T.accent:d.mins>0?T.accent+"60":"#E2E8F0",borderRadius:5,transition:"height 0.4s"}}/>
+              <div style={{fontSize:9,color:isToday?T.accent:T.muted,fontWeight:isToday?700:400}}>{d.label}</div>
+            </div>
+          );})}
+        </div>
+        {Object.values(focusMinutes).every(m=>m===0)&&<div style={{textAlign:"center",fontSize:12,color:T.muted,marginTop:10}}>Start Focus Mode to see your graph</div>}
+      </Card>
+
+      {/* Preferences */}
+      <Card style={{padding:"18px",marginBottom:12}}>
+        <div style={{fontWeight:700,fontSize:14,color:T.text,marginBottom:4}}>⚙️ Preferences</div>
+        <div style={{fontSize:12,color:T.muted,marginBottom:14}}>Update your study profile.</div>
+
+        <div style={{fontSize:11,fontWeight:700,color:T.muted,marginBottom:8}}>JEE YEAR</div>
+        <div style={{display:"flex",gap:8,marginBottom:16}}>
+          {["2025","2026","2027","2028"].map(y=><button key={y} onClick={()=>setJeeYear(y)} style={{flex:1,padding:"9px 0",borderRadius:10,border:`2px solid ${jeeYear===y?T.accent:"#E2E8F0"}`,background:jeeYear===y?"#EFF6FF":"white",color:jeeYear===y?T.accent:T.muted,fontWeight:700,cursor:"pointer",fontSize:13,fontFamily:"'Nunito',sans-serif"}}>{y}</button>)}
+        </div>
+
+        <div style={{fontSize:11,fontWeight:700,color:T.muted,marginBottom:8}}>HARD SUBJECTS</div>
+        <div style={{display:"flex",gap:8,marginBottom:16}}>
+          {subjs.map(s=>{const sel=hardSubjs.includes(s.k);return <button key={s.k} onClick={()=>setHardSubjs(p=>sel?p.filter(x=>x!==s.k):[...p,s.k])} style={{flex:1,padding:"9px 0",borderRadius:10,border:`2px solid ${sel?s.color:"#E2E8F0"}`,background:sel?COL_BG[s.k]:"white",color:sel?s.color:T.muted,fontWeight:700,cursor:"pointer",fontSize:12,fontFamily:"'Nunito',sans-serif"}}>{s.label}</button>;})}
+        </div>
+
+        <div style={{fontSize:11,fontWeight:700,color:T.muted,marginBottom:8}}>POMODORO TIMER</div>
+        {[["Focus Session",work,setWork,10,60,T.accent],["Short Break",short,setShort,3,15,T.green],["Long Break",long,setLong,10,30,"#8B5CF6"]].map(([label,val,setVal,min,max,color])=>(
+          <div key={label} style={{marginBottom:14}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}><span style={{fontSize:12,color:T.textSoft,fontWeight:600}}>{label}</span><span style={{fontWeight:800,fontSize:13,color}}>{val} min</span></div>
+            <input type="range" min={min} max={max} value={val} onChange={e=>setVal(Number(e.target.value))} style={{width:"100%",accentColor:color,cursor:"pointer"}}/>
+          </div>
+        ))}
+
+        <button onClick={save} style={{...btnStyle,marginTop:4,background:saved?`linear-gradient(135deg,#059669,${T.green})`:undefined,transition:"background 0.3s"}}>{saved?"✓ Saved!":"Save Changes"}</button>
+      </Card>
+
+      <Card style={{padding:"16px",marginBottom:12}}>
+        <div style={{fontWeight:700,fontSize:14,color:T.text,marginBottom:8}}>ℹ️ About</div>
+        <div style={{fontSize:12,color:T.muted,lineHeight:1.8}}><div style={{fontWeight:700,color:T.accent}}>JEE Planner v4.0</div><div>Smart timetable · Focus Mode · XP System</div><div style={{marginTop:4,fontSize:11,opacity:0.7}}>Full screen lock requires Android app.</div></div>
+      </Card>
+    </div>
+  );
+}
+
+// ── FOCUS MODE ────────────────────────────────────────────────────────────────
+function FocusMode({task,onComplete,onForceQuit,onPomoComplete,pomoSettings}){
+  const{workMin=25,shortMin=5,longMin=15}=pomoSettings;
+  const[timeLeft,setTimeLeft]=useState(workMin*60);
+  const[running,setRunning]=useState(false);
+  const[phase,setPhase]=useState("work");
+  const[session,setSession]=useState(0);
+  const[showBreak,setShowBreak]=useState(false);
+  const[showQuit,setShowQuit]=useState(false);
+  const[sessionsDone,setSessionsDone]=useState(0);
+  const pausedRef=useRef(false);
+  const sc=SESSIONS[task?.session]||SESSIONS.R;
+  const phaseColor=phase==="work"?sc.color:phase==="short"?T.green:"#8B5CF6";
+
+  useEffect(()=>{
+    const onVis=()=>{if(document.hidden){pausedRef.current=running;setRunning(false);}else if(pausedRef.current){setRunning(true);pausedRef.current=false;}};
+    document.addEventListener("visibilitychange",onVis);return()=>document.removeEventListener("visibilitychange",onVis);
+  },[running]);
+
+  useEffect(()=>{
+    if(!running)return;
+    const id=setInterval(()=>{
+      setTimeLeft(t=>{
+        if(t<=1){
+          clearInterval(id);setRunning(false);
+          beep(660,0.3);setTimeout(()=>beep(880,0.4),400);setTimeout(()=>beep(1100,0.5),800);
+          if(phase==="work"){const ns=session+1;setSession(ns);setSessionsDone(s=>s+1);onPomoComplete&&onPomoComplete();const np=ns%4===0?"long":"short";setPhase(np);setTimeLeft(np==="long"?longMin*60:shortMin*60);setShowBreak(true);}
+          else{setPhase("work");setTimeLeft(workMin*60);}
+          return 0;
+        }
+        return t-1;
+      });
+    },1000);
+    return()=>clearInterval(id);
+  },[running,phase,session,workMin,shortMin,longMin]);
+
+  const total=phase==="work"?workMin*60:phase==="short"?shortMin*60:longMin*60;
+  const pct=((total-timeLeft)/total)*100;
+  const circ=2*Math.PI*54;
+  const dash=circ*(1-pct/100);
+  const fmt=s=>`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+  const skip=()=>{setRunning(false);if(phase==="work"){const ns=session+1;setSession(ns);const np=ns%4===0?"long":"short";setPhase(np);setTimeLeft(np==="long"?longMin*60:shortMin*60);}else{setPhase("work");setTimeLeft(workMin*60);}};
+
+  return(
+    <div style={{position:"fixed",inset:0,background:"#F8FAFC",zIndex:200,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:24,overflow:"hidden"}}>
+      <div style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:360,height:360,borderRadius:"50%",background:`radial-gradient(circle,${phaseColor}18 0%,transparent 70%)`,animation:"breathe 4s ease-in-out infinite",pointerEvents:"none"}}/>
+
+      <div style={{position:"absolute",top:0,left:0,right:0,padding:"18px 20px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+        <div><div style={{fontSize:10,fontWeight:700,color:T.muted,letterSpacing:1}}>FOCUS MODE</div><div style={{fontSize:12,color:T.textSoft,marginTop:2}}>{task?.planName}</div></div>
+        <div style={{display:"flex",alignItems:"center",gap:5}}>
+          {[...Array(Math.min(sessionsDone,8))].map((_,i)=><div key={i} style={{width:7,height:7,borderRadius:"50%",background:phaseColor,opacity:0.7}}/>)}
+          {sessionsDone>0&&<span style={{fontSize:11,fontWeight:700,color:T.muted,marginLeft:4}}>{sessionsDone}🍅</span>}
+        </div>
+      </div>
+
+      <div style={{fontSize:10,fontWeight:700,color:phaseColor,letterSpacing:2,marginBottom:14,textTransform:"uppercase"}}>
+        {phase==="work"?"▶ FOCUS":phase==="short"?"☕ SHORT BREAK":"🌙 LONG BREAK"}
+      </div>
+
+      <div style={{textAlign:"center",marginBottom:32,position:"relative",zIndex:1,maxWidth:300}}>
+        <SessionBadge session={task?.session||"R"}/>
+        <div style={{fontWeight:800,fontSize:22,color:T.text,lineHeight:1.35,marginTop:8}}>{task?.ch?.name}</div>
+      </div>
+
+      <div style={{position:"relative",width:148,height:148,marginBottom:32}}>
+        <svg width="148" height="148" style={{transform:"rotate(-90deg)"}}>
+          <circle cx="74" cy="74" r="54" fill="none" stroke="#E2E8F0" strokeWidth="9"/>
+          <circle cx="74" cy="74" r="54" fill="none" stroke={phaseColor} strokeWidth="9" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={dash} style={{transition:"stroke-dashoffset 1s linear,stroke 0.5s"}}/>
+        </svg>
+        <div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}>
+          <div style={{fontFamily:"'Space Mono',monospace",fontSize:32,fontWeight:700,color:T.text,lineHeight:1}}>{fmt(timeLeft)}</div>
+          <div style={{fontSize:9,color:T.muted,marginTop:4}}>{workMin}m/{shortMin}m/{longMin}m</div>
+        </div>
+      </div>
+
+      <div style={{display:"flex",gap:16,marginBottom:28,alignItems:"center"}}>
+        <button onClick={skip} style={{width:44,height:44,borderRadius:"50%",background:"white",border:"1.5px solid #E2E8F0",color:T.muted,fontSize:14,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:T.shadow}}>⏭</button>
+        <button onClick={()=>setRunning(!running)} style={{width:70,height:70,borderRadius:"50%",background:running?"white":phaseColor,border:`2.5px solid ${phaseColor}`,color:running?phaseColor:"white",fontSize:28,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:running?T.shadow:`0 4px 20px ${phaseColor}40`,transition:"all 0.2s"}}>
+          {running?"⏸":"▶"}
+        </button>
+        <button onClick={()=>setRunning(false)} style={{width:44,height:44,borderRadius:"50%",background:"white",border:"1.5px solid #E2E8F0",color:T.muted,fontSize:14,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:T.shadow}}>⏹</button>
+      </div>
+
+      <button onClick={onComplete} style={{padding:"13px 36px",background:phaseColor,color:"white",border:"none",borderRadius:50,fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"'Nunito',sans-serif",marginBottom:12,boxShadow:`0 4px 16px ${phaseColor}40`}}>✓ Mark Done</button>
+      <button onClick={()=>setShowQuit(true)} style={{background:"none",border:"none",color:T.muted,fontSize:12,cursor:"pointer",padding:"8px",fontFamily:"'Nunito',sans-serif"}}>Exit Focus Mode</button>
+
+      {showBreak&&(
+        <div style={{position:"absolute",inset:0,background:"rgba(248,250,252,0.96)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:10}}>
+          <div className="pop" style={{textAlign:"center",padding:"32px 24px",maxWidth:300}}>
+            <div style={{fontSize:56,marginBottom:12}}>{phase==="work"?"🎯":"☕"}</div>
+            <div style={{fontWeight:800,fontSize:22,color:T.text,marginBottom:6}}>Session Done!</div>
+            <div style={{fontSize:13,color:T.muted,marginBottom:24,lineHeight:1.7}}>{phase==="work"?"Take a break!":phase==="short"?"5 min rest...":"Long break — recharge!"}</div>
+            <button onClick={()=>setShowBreak(false)} style={{...btnStyle,background:phaseColor,boxShadow:`0 4px 16px ${phaseColor}40`}}>{phase==="work"?"Start Break →":"Back to Focus →"}</button>
+          </div>
+        </div>
+      )}
+
+      {showQuit&&(
+        <div style={{position:"absolute",inset:0,background:"rgba(248,250,252,0.97)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:10}}>
+          <div className="pop" style={{background:"white",border:"1.5px solid #FECACA",borderRadius:20,padding:"28px 24px",maxWidth:320,width:"90%",textAlign:"center",boxShadow:T.shadowMd}}>
+            <div style={{fontSize:40,marginBottom:10}}>⚠️</div>
+            <div style={{fontWeight:800,fontSize:18,color:T.text,marginBottom:6}}>Leave Focus Mode?</div>
+            <div style={{fontSize:12,color:T.muted,marginBottom:6,lineHeight:1.7}}>Timer progress will be lost.</div>
+            <div style={{fontSize:12,color:T.red,fontWeight:700,marginBottom:20}}>Full lock needs the Android app.</div>
+            <div style={{display:"flex",gap:10}}>
+              <button onClick={()=>setShowQuit(false)} style={{flex:1,padding:"12px",background:"white",color:T.textSoft,border:"1.5px solid #E2E8F0",borderRadius:12,cursor:"pointer",fontSize:13,fontFamily:"'Nunito',sans-serif",fontWeight:700}}>Stay 💪</button>
+              <button onClick={onForceQuit} style={{flex:1,padding:"12px",background:"#FEF2F2",color:T.red,border:"1.5px solid #FECACA",borderRadius:12,cursor:"pointer",fontSize:13,fontWeight:700,fontFamily:"'Nunito',sans-serif"}}>Exit</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── CERTIFICATE ───────────────────────────────────────────────────────────────
+function Certificate({plan,progress,onClose}){
+  const allKeys=Object.values(plan.schedule||{}).flat().map(t=>typeof t==="string"?t:`${t.topicId}_${t.session}`);
+  const doneKeys=new Set(Object.values(progress[plan.id]||{}).flatMap(d=>Object.keys(d).filter(k=>d[k])));
+  const pct=allKeys.length>0?Math.round(doneKeys.size/allKeys.length*100):0;
+  useEffect(()=>{if(pct===100)spawnConfetti();},[]);
+  const byS={};allKeys.forEach(k=>{const tid=k.split('_')[0];const s=ALL_MAP[tid]?.subj;if(!s)return;if(!byS[s])byS[s]={t:0,d:0};byS[s].t++;if(doneKeys.has(k))byS[s].d++;});
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(240,244,255,0.92)",zIndex:150,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+      <div className="pop" style={{background:"white",border:"1.5px solid #BFDBFE",borderRadius:24,padding:"32px 24px",maxWidth:400,width:"100%",textAlign:"center",boxShadow:T.shadowMd}}>
+        <div style={{fontSize:52,marginBottom:8}}>{pct===100?"🏆":"📋"}</div>
+        <div style={{fontWeight:700,fontSize:11,color:T.accent,letterSpacing:1,marginBottom:6}}>{pct===100?"PLAN COMPLETED! 🎉":"PLAN SUMMARY"}</div>
+        <div style={{fontWeight:900,fontSize:20,color:T.text,marginBottom:4}}>{plan.name}</div>
+        <div style={{fontSize:72,fontWeight:900,color:pct===100?T.green:T.accent,lineHeight:1,marginBottom:4}}>{pct}<span style={{fontSize:28}}>%</span></div>
+        <div style={{fontSize:12,color:T.muted,marginBottom:20}}>{doneKeys.size} of {allKeys.length} tasks completed</div>
+        <div style={{display:"flex",flexDirection:"column",gap:8,marginBottom:20}}>
+          {Object.entries(byS).map(([s,{t,d}])=>(
+            <div key={s} style={{display:"flex",alignItems:"center",gap:8}}>
+              <span style={{fontSize:13,color:COL[s],width:16}}>{SUBJ_ICON[s]}</span>
+              <span style={{fontSize:12,width:84,textTransform:"capitalize",color:T.muted}}>{s}</span>
+              <div style={{flex:1}}><Bar pct={t>0?Math.round(d/t*100):0} color={COL[s]} h={6}/></div>
+              <span style={{fontSize:10,color:T.muted,minWidth:30,textAlign:"right"}}>{d}/{t}</span>
+            </div>
+          ))}
+        </div>
+        {pct===100&&<div style={{background:"#ECFDF5",border:"1px solid #A7F3D0",borderRadius:10,padding:"10px",marginBottom:16,fontSize:12,color:T.green}}>+{XP_RATES.PLAN_COMPLETE} XP earned! 🎉</div>}
+        <button onClick={onClose} style={btnStyle}>Close</button>
+      </div>
+    </div>
+  );
+}
+
+// ── LOGIN SCREEN ──────────────────────────────────────────────────────────────
+function LoginScreen({onLogin,loading}){
+  return(
+    <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",minHeight:"100vh",padding:24,background:"linear-gradient(135deg,#EFF6FF,#ECFDF5)"}}>
+      <div style={{textAlign:"center",marginBottom:40}} className="fade-up">
+        <div style={{fontSize:64,marginBottom:12}}>🎯</div>
+        <div style={{fontWeight:900,fontSize:30,color:T.text,letterSpacing:-0.5,lineHeight:1.2,marginBottom:10}}>JEE Planner</div>
+        <div style={{fontSize:14,color:T.muted,lineHeight:1.8}}>Smart study planner with focus mode,<br/>XP system and progress tracking.</div>
+      </div>
+      <Card style={{width:"100%",maxWidth:360,padding:"28px 24px"}}>
+        <div style={{textAlign:"center",marginBottom:20}}>
+          <div style={{fontWeight:700,fontSize:16,color:T.text,marginBottom:4}}>Sign in to continue</div>
+          <div style={{fontSize:12,color:T.muted}}>Sync across all your devices</div>
+        </div>
+        <button onClick={onLogin} disabled={loading} style={{width:"100%",padding:"14px 20px",background:"white",color:"#1E293B",border:"1.5px solid #E2E8F0",borderRadius:14,fontSize:14,fontWeight:700,cursor:loading?"default":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:10,fontFamily:"'Nunito',sans-serif",opacity:loading?0.7:1,boxShadow:T.shadow}}>
+          {loading?<div style={{width:20,height:20,border:"2.5px solid #CBD5E1",borderTopColor:T.text,borderRadius:"50%"}} className="spin"/>:<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>}
+          {loading?"Signing in…":"Continue with Google"}
+        </button>
+        <div style={{textAlign:"center",fontSize:11,color:T.muted,marginTop:14,lineHeight:1.7}}>Free · No ads · Your data stays yours</div>
+      </Card>
+    </div>
+  );
+}
+
+// ── EXTEND MODAL ──────────────────────────────────────────────────────────────
+function ExtendModal({plan,onExtend,onClose}){
+  const[newEnd,setNewEnd]=useState("");
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(240,244,255,0.85)",zIndex:100,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+      <Card className="pop" style={{padding:"24px",maxWidth:380,width:"100%"}}>
+        <div style={{fontWeight:800,fontSize:18,color:T.text,marginBottom:4}}>Extend Plan</div>
+        <div style={{fontSize:12,color:T.muted,marginBottom:18}}>{plan.name} — ends {fmtDate(plan.endDate)}</div>
+        <label style={{display:"block",fontSize:11,fontWeight:700,color:T.muted,marginBottom:7,letterSpacing:0.5}}>NEW END DATE</label>
+        <input type="date" value={newEnd} min={addDays(TODAY,1)} onChange={e=>setNewEnd(e.target.value)} style={{width:"100%",padding:"12px 14px",borderRadius:12,border:"1.5px solid #E2E8F0",fontSize:14,outline:"none",display:"block",marginBottom:16,fontFamily:"'Nunito',sans-serif",color:T.text}}/>
+        <div style={{display:"flex",gap:10}}>
+          <button onClick={onClose} style={{flex:1,padding:"12px",background:"white",color:T.muted,border:"1.5px solid #E2E8F0",borderRadius:12,cursor:"pointer",fontSize:13,fontFamily:"'Nunito',sans-serif",fontWeight:600}}>Cancel</button>
+          <button onClick={()=>newEnd&&onExtend(plan.id,newEnd)} disabled={!newEnd} style={{...btnStyle,flex:2,marginTop:0,opacity:newEnd?1:0.5}}>Extend Plan</button>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ── ROOT APP ──────────────────────────────────────────────────────────────────
+function App(){
+  const[user,setUser]=useState(null);
+  const[authLoading,setAuthLoading]=useState(true);
+  const[signInLoading,setSignInLoading]=useState(false);
+  const[fbReady,setFbReady]=useState(!!window._fbReady);
+  const[tab,setTab]=useState("today");
+  const[plans,setPlans]=useState([]);
+  const[progress,setProgress]=useState({});
+  const[streak,setStreak]=useState(0);
+  const[lastStudy,setLastStudy]=useState(null);
+  const[pomoCount,setPomoCount]=useState(0);
+  const[earnedBadges,setEarnedBadges]=useState([]);
+  const[focusMinutes,setFocusMinutes]=useState({});
+  const[pomoSettings,setPomoSettings]=useState({workMin:25,shortMin:5,longMin:15});
+  const[userProfile,setUserProfile]=useState(null); // {displayName, jeeYear, hardSubjects, studyHours, onboardingDone}
+  const[viewing,setViewing]=useState(null);
+  const[cert,setCert]=useState(null);
+  const[extPlan,setExtPlan]=useState(null);
+  const[focusSession,setFocusSession]=useState(null);
+  const[syncing,setSyncing]=useState(false);
+  const[badgeToast,setBadgeToast]=useState(null);
+  const unsubRef=useRef(null);
+  const savingRef=useRef(false);
+
+  const xp=useMemo(()=>computeXP(plans,progress,pomoCount),[plans,progress,pomoCount]);
+
+  useEffect(()=>{
+    if(window._fbReady){setFbReady(true);return;}
+    const h=()=>setFbReady(true);window.addEventListener("fbReady",h);return()=>window.removeEventListener("fbReady",h);
+  },[]);
+
+  useEffect(()=>{
+    if(!fbReady)return;
+    const unsub=window._fb.onAuth(async u=>{
+      setUser(u);setAuthLoading(false);
+      if(u){
+        setSyncing(true);
+        const data=await window._fb.load(u.uid);
+        if(data){
+          if(data.plans)setPlans(data.plans);
+          if(data.progress)setProgress(data.progress);
+          if(data.streak!=null)setStreak(data.streak);
+          if(data.lastStudy)setLastStudy(data.lastStudy);
+          if(data.pomoCount!=null)setPomoCount(data.pomoCount);
+          if(data.earnedBadges)setEarnedBadges(data.earnedBadges);
+          if(data.focusMinutes)setFocusMinutes(data.focusMinutes);
+          if(data.pomoSettings)setPomoSettings(data.pomoSettings);
+          if(data.userProfile)setUserProfile(data.userProfile);
+        }
+        setSyncing(false);
+        if(unsubRef.current)unsubRef.current();
+        unsubRef.current=window._fb.listen(u.uid,d=>{
+          if(savingRef.current)return;
+          if(d.plans)setPlans(d.plans);
+          if(d.progress)setProgress(d.progress);
+          if(d.streak!=null)setStreak(d.streak);
+          if(d.pomoCount!=null)setPomoCount(d.pomoCount);
+          if(d.earnedBadges)setEarnedBadges(d.earnedBadges);
+          if(d.focusMinutes)setFocusMinutes(d.focusMinutes);
+          if(d.pomoSettings)setPomoSettings(d.pomoSettings);
+          if(d.userProfile)setUserProfile(d.userProfile);
+        });
+      } else {if(unsubRef.current){unsubRef.current();unsubRef.current=null;}}
+    });
+    return()=>unsub();
+  },[fbReady]);
+
+  const sync=useCallback(async(payload)=>{
+    savingRef.current=true;
+    LS.set("jee_plans_v5",payload.plans||plans);
+    LS.set("jee_progress_v5",payload.progress||progress);
+    if(user){try{await window._fb.save(user.uid,{...payload,updatedAt:new Date().toISOString()});}catch(e){console.error(e);}}
+    setTimeout(()=>{savingRef.current=false;},2000);
+  },[user,plans,progress]);
+
+  const toastBadge=(nb,old)=>{
+    const newOnes=nb.filter(id=>!old.includes(id));
+    if(newOnes.length>0){const def=BADGE_DEFS.find(b=>b.id===newOnes[0]);if(def){setBadgeToast(def);setTimeout(()=>setBadgeToast(null),3500);}}
+  };
+
+  const onToggle=async(planId,date,key)=>{
+    const was=!!(progress[planId]?.[date]?.[key]);
+    const npr={...progress};
+    if(!npr[planId])npr[planId]={};
+    if(!npr[planId][date])npr[planId][date]={};
+    npr[planId][date][key]=!was;
+    let ns=streak,nls=lastStudy;
+    if(!was){
+      if(lastStudy===addDays(TODAY,-1)){ns=streak+1;nls=TODAY;}
+      else if(lastStudy!==TODAY){ns=1;nls=TODAY;}
+    }
+    const newXp=computeXP(plans,npr,pomoCount);
+    const nb=computeBadges({xp:newXp,streak:ns,earnedBadges,plans,progress:npr,pomoCount});
+    toastBadge(nb,earnedBadges);
+    const plan=plans.find(p=>p.id===planId);
+    let planDone=false;
+    if(!was&&plan){
+      const allKeys=Object.values(plan.schedule||{}).flat().map(t=>typeof t==="string"?t:`${t.topicId}_${t.session}`);
+      const doneKeys=new Set(Object.values(npr[planId]||{}).flatMap(d=>Object.keys(d).filter(k=>d[k])));
+      if(allKeys.every(k=>doneKeys.has(k))&&plan.endDate>=TODAY)planDone=true;
+    }
+    setProgress(npr);setStreak(ns);setLastStudy(nls);setEarnedBadges(nb);
+    await sync({plans,progress:npr,streak:ns,lastStudy:nls,pomoCount,earnedBadges:nb,focusMinutes,pomoSettings,userProfile});
+    if(planDone)setTimeout(()=>{spawnConfetti();setCert(plan);},400);
+  };
+
+  const onPomoComplete=useCallback(async()=>{
+    const npc=pomoCount+1;
+    const newXp=computeXP(plans,progress,npc);
+    const nb=computeBadges({xp:newXp,streak,earnedBadges,plans,progress,pomoCount:npc});
+    toastBadge(nb,earnedBadges);
+    setPomoCount(npc);setEarnedBadges(nb);
+    await sync({plans,progress,streak,lastStudy,pomoCount:npc,earnedBadges:nb,focusMinutes,pomoSettings,userProfile});
+  },[pomoCount,streak,lastStudy,plans,progress,earnedBadges,focusMinutes,pomoSettings,userProfile]);
+
+  const onFocusComplete=async(planId,key)=>{
+    setFocusSession(null);
+    const was=!!(progress[planId]?.[TODAY]?.[key]);
+    if(!was)await onToggle(planId,TODAY,key);
+  };
+
+  const savePlans=async np=>{
+    setPlans(np);
+    const nb=computeBadges({xp:computeXP(np,progress,pomoCount),streak,earnedBadges,plans:np,progress,pomoCount});
+    setEarnedBadges(nb);
+    await sync({plans:np,progress,streak,lastStudy,pomoCount,earnedBadges:nb,focusMinutes,pomoSettings,userProfile});
+  };
+
+  const onDelete=async id=>{
+    const np=plans.filter(p=>p.id!==id);const npr={...progress};delete npr[id];
+    setPlans(np);setProgress(npr);
+    await sync({plans:np,progress:npr,streak,lastStudy,pomoCount,earnedBadges,focusMinutes,pomoSettings,userProfile});
+    if(viewing?.id===id)setViewing(null);
+  };
+
+  const onExtend=async(planId,newEnd)=>{
+    const np=plans.map(p=>{
+      if(p.id!==planId)return p;
+      const selections=Object.entries(p.topicSessions||{}).map(([id,sessions])=>({...ALL_MAP[id],sessions})).filter(Boolean);
+      return{...p,endDate:newEnd,schedule:buildSmartSchedule(selections,p.startDate,newEnd)};
+    });
+    setExtPlan(null);await savePlans(np);
+  };
+
+  const savePomoSettings=async ns=>{
+    setPomoSettings(ns);
+    await sync({plans,progress,streak,lastStudy,pomoCount,earnedBadges,focusMinutes,pomoSettings:ns,userProfile});
+  };
+
+  const saveUserProfile=async np=>{
+    setUserProfile(np);
+    await sync({plans,progress,streak,lastStudy,pomoCount,earnedBadges,focusMinutes,pomoSettings,userProfile:np});
+  };
+
+  const completeOnboarding=async(profile)=>{
+    const np={...profile,onboardingDone:true};
+    await saveUserProfile(np);
+  };
+
+  // ── RENDER ──
+  if(!fbReady||authLoading)return(
+    <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",background:"linear-gradient(135deg,#EFF6FF,#ECFDF5)",flexDirection:"column",gap:14}}>
+      <div style={{fontSize:52}}>🎯</div>
+      <div style={{fontWeight:800,fontSize:18,color:T.accent}} className="pulse">JEE Planner</div>
+      <div style={{fontSize:12,color:T.muted,letterSpacing:1}}>Loading…</div>
+    </div>
+  );
+
+  if(!user)return <LoginScreen onLogin={async()=>{setSignInLoading(true);try{await window._fb.signIn();}catch(e){console.error(e);}setSignInLoading(false);}} loading={signInLoading}/>;
+
+  // Show onboarding if not done
+  if(!userProfile?.onboardingDone)return <OnboardingScreen user={user} onComplete={completeOnboarding}/>;
+
+  const TABS=[
+    {k:"today",icon:"🏠",lbl:"Today"},
+    {k:"plans",icon:"📋",lbl:"Plans"},
+    {k:"create",icon:"✚",lbl:"New"},
+    {k:"progress",icon:"📊",lbl:"Progress"},
+    {k:"settings",icon:"⚙️",lbl:"Profile"},
+  ];
+
+  return(
+    <div style={{maxWidth:480,margin:"0 auto",minHeight:"100vh",background:T.bg,paddingBottom:84,position:"relative"}}>
+      {/* Header */}
+      <div style={{position:"sticky",top:0,zIndex:20,background:"rgba(240,244,255,0.92)",backdropFilter:"blur(20px)",borderBottom:"1px solid rgba(59,130,246,0.1)",padding:"12px 16px 10px"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+          <div>
+            <div style={{fontSize:10,fontWeight:700,color:T.muted,letterSpacing:1,marginBottom:2}}>JEE {userProfile?.jeeYear||2027} · Full Control Mode</div>
+            <div style={{fontWeight:900,fontSize:19,color:T.text,letterSpacing:-0.3}}>
+              {viewing?viewing.name:({today:`Hi, ${userProfile?.displayName||"Scholar"} 👋`,plans:"My Plans",create:"New Plan",progress:"Progress",settings:"Profile"}[tab])}
+            </div>
+          </div>
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            {syncing&&<div style={{width:16,height:16,border:"2px solid #BFDBFE",borderTopColor:T.accent,borderRadius:"50%"}} className="spin"/>}
+            <div style={{background:"#EFF6FF",borderRadius:20,padding:"4px 12px",fontWeight:800,fontSize:12,color:T.accent}}>{xp} XP</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div style={{padding:"14px 12px 8px",position:"relative",zIndex:1}}>
+        {viewing?(
+          <PlanDetail plan={viewing} progress={progress} onToggle={onToggle} onBack={()=>setViewing(null)} onStartFocus={setFocusSession}/>
+        ):(
+          <>
+            {tab==="today"&&<TodayView plans={plans} progress={progress} onToggle={onToggle} streak={streak} xp={xp} onStartFocus={setFocusSession} userProfile={userProfile}/>}
+            {tab==="plans"&&<PlansView plans={plans} progress={progress} onDelete={onDelete} onView={(p,c)=>{c?setCert(p):setViewing(p);}} onExtend={setExtPlan}/>}
+            {tab==="create"&&<CreateView onSave={async plan=>{await savePlans([...plans,plan]);setTab("plans");}} userProfile={userProfile}/>}
+            {tab==="progress"&&<ProgressView plans={plans} progress={progress} xp={xp} streak={streak} earnedBadges={earnedBadges} pomoCount={pomoCount}/>}
+            {tab==="settings"&&<SettingsView user={user} userProfile={userProfile} setUserProfile={saveUserProfile} pomoSettings={pomoSettings} setPomoSettings={savePomoSettings} focusMinutes={focusMinutes} streak={streak} pomoCount={pomoCount} xp={xp} onSignOut={()=>{if(confirm("Sign out?"))window._fb.signOut();}}/>}
+          </>
+        )}
+      </div>
+
+      {/* Bottom Nav */}
+      {!viewing&&!focusSession&&(
+        <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:480,background:"rgba(255,255,255,0.96)",backdropFilter:"blur(20px)",borderTop:"1px solid rgba(59,130,246,0.1)",display:"flex",justifyContent:"space-around",padding:"8px 0 14px",zIndex:30,boxShadow:"0 -4px 20px rgba(59,130,246,0.06)"}}>
+          {TABS.map(t=>(
+            <button key={t.k} onClick={()=>setTab(t.k)} style={{background:"none",border:"none",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:3,padding:"4px 8px",userSelect:"none",transition:"all 0.15s"}}>
+              <div style={{width:36,height:36,borderRadius:12,background:tab===t.k?"#EFF6FF":"transparent",display:"flex",alignItems:"center",justifyContent:"center",transition:"all 0.15s"}}>
+                <span style={{fontSize:18,lineHeight:1}}>{t.icon}</span>
+              </div>
+              <span style={{fontSize:9,fontWeight:tab===t.k?800:500,color:tab===t.k?T.accent:T.muted,letterSpacing:0.3}}>{t.lbl}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Focus Mode */}
+      {focusSession&&<FocusMode task={focusSession} onComplete={()=>onFocusComplete(focusSession.planId,focusSession.key)} onForceQuit={()=>setFocusSession(null)} onPomoComplete={onPomoComplete} pomoSettings={pomoSettings}/>}
+
+      {/* Modals */}
+      {cert&&<Certificate plan={cert} progress={progress} onClose={()=>setCert(null)}/>}
+      {extPlan&&<ExtendModal plan={extPlan} onExtend={onExtend} onClose={()=>setExtPlan(null)}/>}
+
+      {/* Badge toast */}
+      {badgeToast&&(
+        <div className="slide-up" style={{position:"fixed",bottom:90,left:"50%",transform:"translateX(-50%)",background:"white",border:"1.5px solid #BFDBFE",borderRadius:16,padding:"12px 20px",display:"flex",alignItems:"center",gap:12,zIndex:999,boxShadow:T.shadowMd,whiteSpace:"nowrap"}}>
+          <span style={{fontSize:28}}>{badgeToast.icon}</span>
+          <div><div style={{fontSize:10,fontWeight:700,color:T.accent,letterSpacing:0.5}}>BADGE UNLOCKED!</div><div style={{fontWeight:700,fontSize:14,color:T.text}}>{badgeToast.name}</div><div style={{fontSize:11,color:T.muted}}>{badgeToast.desc}</div></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
